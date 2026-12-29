@@ -1,27 +1,228 @@
 const state = {
+  lang: localStorage.getItem("afg_lang") || "zh",
   sessions: [],
   session: null,
   evolution: null,
+  remoteMediaBase: "",
+  activePack: "",
   selectedTags: new Set(),
   filter: "all",
   query: "",
   source: "all",
 };
 
-const TAG_LABELS = {
-  clean_palette: "+ Clean palette",
-  high_density: "+ High density",
-  clear_hierarchy: "+ Clear hierarchy",
-  zoom_detail: "+ Zoom detail",
-  direct_labels: "+ Direct labels",
-  compact_layout: "+ Compact layout",
-  harsh_colors: "- Harsh colors",
-  too_sparse: "- Too sparse",
-  cluttered: "- Cluttered",
-  label_overlap: "- Label overlap",
-  heavy_grid: "- Heavy grid",
-  monotone_style: "- Monotone style",
+const I18N = {
+  zh: {
+    pageTitle: "AgentFigureGallery — 自进化科研绘图参考库",
+    langToggleBtn: "EN",
+    rootSubtitle: "自进化科研绘图审美记忆",
+    remoteModeTag: "远程图床模式",
+    localModeTag: "本地图库模式",
+    sessionLabel: "筛查会话",
+    refreshBtn: "刷新列表",
+    plotTypeLabel: "图表类型",
+    countLabel: "候选数量",
+    minQualityLabel: "最低质量分",
+    visualFilterLabel: "视觉质检过滤",
+    strategyLabel: "采样策略",
+    taskLabel: "绘图任务描述",
+    defaultTask: "选择 Nature 风格的科研参考图。",
+    generateBtn: "生成候选画廊",
+    generatingBtn: "正在生成...",
+    reasonTagLabel: "快捷原因标签（可选，点击喜欢/拒绝时自动附带）",
+    quickNotePlaceholder: "可选简短偏好备注（如：避免密集网格线）",
+    exportBundleBtn: "导出参考上下文包",
+    clearRejectedBtn: "清空本页已拒绝",
+    livingStyleGuideBtn: "实时风格指南",
+    evolveBtn: "进化 +1",
+    closeBtn: "关闭",
+    noSessionLoaded: "尚未加载会话",
+    loadingMemory: "正在加载审美记忆...",
+    tabAll: "全部",
+    tabOpen: "待筛查",
+    tabTypeLiked: "本类喜欢",
+    tabGlobalLiked: "全局喜欢",
+    tabSelected: "已选中",
+    tabRejected: "已拒绝",
+    searchPlaceholder: "按编号、仓库、子类型、审美匹配或摘要筛选",
+    allSources: "全部来源",
+    emptyGallery: "当前筛选条件下暂无候选参考图。",
+    iterationBadge: (n) => `第 ${n} 代`,
+    evoStats: (likes, rejects, anti, approved) =>
+      `已学习：${likes} 次喜欢 · ${rejects} 次拒绝 · ${anti} 条反模式 · ${approved} 个金标范例`,
+    sessionMeta: (plotType, count, gLiked, gRejected) =>
+      `${plotType} | ${count} 张候选 | 全局喜欢 ${gLiked}，全局拒绝 ${gRejected}`,
+    tasteScore: (score) => `品味分 ${score > 0 ? "+" : ""}${score.toFixed(1)}`,
+    qualityLabel: (q) => `质量分 ${q}`,
+    visualLabel: (c, r, col) => `视觉指标：色彩密度 ${c}，行占空 ${r}，列占空 ${col}`,
+    matchLabel: (m) => `匹配：${m}`,
+    btnLike: "喜欢",
+    btnReject: "拒绝",
+    btnSelect: "选中",
+    btnClear: "清除",
+    btnGLike: "全局喜欢",
+    btnGReject: "全局拒绝",
+    btnGClear: "清除全局",
+    statusMap: {
+      candidate: "待筛查",
+      liked: "已喜欢",
+      rejected: "已拒绝",
+      selected: "已选中",
+      global_liked: "全局喜欢",
+      global_rejected: "全局拒绝",
+    },
+    imageLoadFailed: "预览图加载失败（请检查本地资源或远程图床地址）",
+    msgSessionsRefreshed: "会话列表已刷新。",
+    msgGenerating: "正在生成候选画廊...",
+    msgGeneratingDetail: "正在生成会话，视觉质检可能需要几秒钟。",
+    msgGenerated: (id) => `已生成会话：${id}`,
+    msgGeneratedDetail: (id, count) => `已生成 ${id}（共 ${count} 张候选图）。`,
+    msgExporting: "正在导出参考上下文包...",
+    msgExported: (path) => `已导出参考包：${path}`,
+    msgEvolved: (gen, path) => `已进化至第 ${gen} 代：${path}`,
+    options: {
+      plot_bar_chart: "柱状图 (bar_chart)",
+      plot_box_violin_distribution: "箱线/小提琴分布图 (box_violin_distribution)",
+      plot_heatmap_matrix: "热图矩阵 (heatmap_matrix)",
+      plot_embedding_plot: "嵌入图 / UMAP (embedding_plot)",
+      plot_scatter_plot: "散点图 (scatter_plot)",
+      plot_line_chart: "折线图 (line_chart)",
+      plot_benchmark_performance: "基准性能对比 (benchmark_performance)",
+      plot_multi_panel_figure: "多面板组合图 (multi_panel_figure)",
+      plot_spatial_map: "空间图谱 (spatial_map)",
+      plot_microscopy_panel: "显微图像面板 (microscopy_panel)",
+      filter_balanced: "均衡过滤 (Balanced)",
+      filter_off: "关闭 (Off)",
+      strategy_explore: "探索推荐 (Explore)",
+      strategy_top: "高分优先 (Top)",
+      strategy_random: "随机抽样 (Random)",
+    },
+    tags: {
+      clean_palette: "+ 清爽配色",
+      high_density: "+ 高信息密度",
+      clear_hierarchy: "+ 层次清晰",
+      zoom_detail: "+ 局部放大细节",
+      direct_labels: "+ 直接标注",
+      compact_layout: "+ 紧凑排版",
+      harsh_colors: "- 配色刺眼",
+      too_sparse: "- 过于稀疏",
+      cluttered: "- 杂乱拥挤",
+      label_overlap: "- 标签重叠",
+      heavy_grid: "- 网格过重",
+      monotone_style: "- 风格单调",
+    },
+  },
+  en: {
+    pageTitle: "AgentFigureGallery — Self-Evolving Reference Gallery",
+    langToggleBtn: "中文",
+    rootSubtitle: "Self-evolving taste memory",
+    remoteModeTag: "Remote media",
+    localModeTag: "Local pack",
+    sessionLabel: "Session",
+    refreshBtn: "Refresh",
+    plotTypeLabel: "Plot Type",
+    countLabel: "Count",
+    minQualityLabel: "Min Quality",
+    visualFilterLabel: "Visual Filter",
+    strategyLabel: "Strategy",
+    taskLabel: "Task",
+    defaultTask: "Choose Nature-style references.",
+    generateBtn: "Generate",
+    generatingBtn: "Generating...",
+    reasonTagLabel: "Quick Reason Tags (optional, applied on next click)",
+    quickNotePlaceholder: "Optional short rule note (e.g. avoid heavy grid)",
+    exportBundleBtn: "Export Bundle",
+    clearRejectedBtn: "Clear Rejected",
+    livingStyleGuideBtn: "Living Style Guide",
+    evolveBtn: "Evolve +1",
+    closeBtn: "Close",
+    noSessionLoaded: "No session loaded",
+    loadingMemory: "Loading taste memory...",
+    tabAll: "All",
+    tabOpen: "Open",
+    tabTypeLiked: "Type Liked",
+    tabGlobalLiked: "G Liked",
+    tabSelected: "Selected",
+    tabRejected: "Rejected",
+    searchPlaceholder: "Filter by id, repo, subtype, taste match, summary",
+    allSources: "All sources",
+    emptyGallery: "No candidates match the current filters.",
+    iterationBadge: (n) => `Iteration ${n}`,
+    evoStats: (likes, rejects, anti, approved) =>
+      `Learned: ${likes} likes · ${rejects} rejects · ${anti} anti-patterns · ${approved} gold anchors`,
+    sessionMeta: (plotType, count, gLiked, gRejected) =>
+      `${plotType} | ${count} candidates | global liked ${gLiked}, global rejected ${gRejected}`,
+    tasteScore: (score) => `Taste ${score > 0 ? "+" : ""}${score.toFixed(1)}`,
+    qualityLabel: (q) => `quality: ${q}`,
+    visualLabel: (c, r, col) => `visual: color ${c}, rows ${r}, cols ${col}`,
+    matchLabel: (m) => `match: ${m}`,
+    btnLike: "Like",
+    btnReject: "Reject",
+    btnSelect: "Select",
+    btnClear: "Clear",
+    btnGLike: "G Like",
+    btnGReject: "G Reject",
+    btnGClear: "G Clear",
+    statusMap: {
+      candidate: "candidate",
+      liked: "liked",
+      rejected: "rejected",
+      selected: "selected",
+      global_liked: "global liked",
+      global_rejected: "global rejected",
+    },
+    imageLoadFailed: "Preview image failed to load (check local assets or remote media URL)",
+    msgSessionsRefreshed: "Sessions refreshed.",
+    msgGenerating: "Generating session...",
+    msgGeneratingDetail: "Generating session. Visual filtering may take a few seconds.",
+    msgGenerated: (id) => `Generated ${id}.`,
+    msgGeneratedDetail: (id, count) => `Generated ${id} (${count} candidates).`,
+    msgExporting: "Exporting bundle...",
+    msgExported: (path) => `Bundle exported: ${path}`,
+    msgEvolved: (gen, path) => `Evolved to Iteration ${gen}: ${path}`,
+    options: {
+      plot_bar_chart: "bar_chart",
+      plot_box_violin_distribution: "box_violin_distribution",
+      plot_heatmap_matrix: "heatmap_matrix",
+      plot_embedding_plot: "embedding_plot",
+      plot_scatter_plot: "scatter_plot",
+      plot_line_chart: "line_chart",
+      plot_benchmark_performance: "benchmark_performance",
+      plot_multi_panel_figure: "multi_panel_figure",
+      plot_spatial_map: "spatial_map",
+      plot_microscopy_panel: "microscopy_panel",
+      filter_balanced: "Balanced",
+      filter_off: "Off",
+      strategy_explore: "Explore",
+      strategy_top: "Top",
+      strategy_random: "Random",
+    },
+    tags: {
+      clean_palette: "+ Clean palette",
+      high_density: "+ High density",
+      clear_hierarchy: "+ Clear hierarchy",
+      zoom_detail: "+ Zoom detail",
+      direct_labels: "+ Direct labels",
+      compact_layout: "+ Compact layout",
+      harsh_colors: "- Harsh colors",
+      too_sparse: "- Too sparse",
+      cluttered: "- Cluttered",
+      label_overlap: "- Label overlap",
+      heavy_grid: "- Heavy grid",
+      monotone_style: "- Monotone style",
+    },
+  },
 };
+
+function dict() {
+  return I18N[state.lang] || I18N.zh;
+}
+
+function t(key, ...args) {
+  const entry = dict()[key];
+  if (typeof entry === "function") return entry(...args);
+  return entry !== undefined ? entry : key;
+}
 
 const POSITIVE_TAGS = new Set([
   "clean_palette",
@@ -33,6 +234,8 @@ const POSITIVE_TAGS = new Set([
 ]);
 
 const el = {
+  rootLabel: document.getElementById("rootLabel"),
+  langToggle: document.getElementById("langToggle"),
   sessionSelect: document.getElementById("sessionSelect"),
   reloadSessions: document.getElementById("reloadSessions"),
   plotType: document.getElementById("plotType"),
@@ -83,6 +286,56 @@ function csrfToken() {
   return meta ? meta.getAttribute("content") || "" : "";
 }
 
+function updateRootLabel() {
+  if (!el.rootLabel) return;
+  const mode = state.remoteMediaBase ? t("remoteModeTag") : t("localModeTag");
+  el.rootLabel.textContent = `${t("rootSubtitle")} · ${mode}`;
+}
+
+function applyI18nStatic() {
+  const d = dict();
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.title = d.pageTitle;
+  if (el.langToggle) el.langToggle.textContent = d.langToggleBtn;
+  updateRootLabel();
+
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const key = node.getAttribute("data-i18n");
+    if (d[key] && typeof d[key] === "string") {
+      node.textContent = d[key];
+    }
+  }
+  for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+    const key = node.getAttribute("data-i18n-placeholder");
+    if (d[key] && typeof d[key] === "string") {
+      node.setAttribute("placeholder", d[key]);
+    }
+  }
+  for (const node of document.querySelectorAll("[data-i18n-option]")) {
+    const key = node.getAttribute("data-i18n-option");
+    if (d.options && d.options[key]) {
+      node.textContent = d.options[key];
+    }
+  }
+  if (el.taskInput) {
+    const current = el.taskInput.value.trim();
+    const zhDefault = I18N.zh.defaultTask;
+    const enDefault = I18N.en.defaultTask;
+    if (!current || current === zhDefault || current === enDefault) {
+      el.taskInput.value = d.defaultTask;
+    }
+  }
+  renderReasonTagTray();
+  if (state.evolution) updateEvolutionBar(state.evolution);
+  if (state.session) {
+    populateSourceFilter();
+    updateSessionHeader();
+    render();
+  } else if (el.sessionTitle) {
+    el.sessionTitle.textContent = d.noSessionLoaded;
+  }
+}
+
 async function api(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -119,6 +372,9 @@ function activeSessionValue() {
 async function loadSessions(preferred) {
   const payload = await api("/api/sessions");
   state.sessions = payload.sessions || [];
+  state.remoteMediaBase = payload.remote_media_base || "";
+  state.activePack = payload.active_pack || "";
+  updateRootLabel();
   el.sessionSelect.innerHTML = "";
   for (const session of state.sessions) {
     const option = document.createElement("option");
@@ -140,8 +396,9 @@ async function loadSessions(preferred) {
 
 function renderReasonTagTray() {
   if (!el.reasonTagTray) return;
+  const tagLabels = dict().tags || {};
   el.reasonTagTray.innerHTML = "";
-  for (const [key, label] of Object.entries(TAG_LABELS)) {
+  for (const [key, label] of Object.entries(tagLabels)) {
     const chip = document.createElement("button");
     chip.type = "button";
     const kind = POSITIVE_TAGS.has(key) ? "pos" : "neg";
@@ -161,7 +418,7 @@ function renderReasonTagTray() {
 
 function updateEvolutionBar(evo) {
   if (!evo) return;
-  if (el.evoGenBadge) el.evoGenBadge.textContent = `Iteration ${evo.generation || 1}`;
+  if (el.evoGenBadge) el.evoGenBadge.textContent = t("iterationBadge", evo.generation || 1);
   const stats = evo.stats || {};
   const antiCount = evo.anti_pattern_count != null
     ? evo.anti_pattern_count
@@ -170,9 +427,13 @@ function updateEvolutionBar(evo) {
     ? evo.approved_count
     : (evo.approved_anchors || []).length;
   if (el.evoStatsText) {
-    el.evoStatsText.textContent =
-      `Learned: ${stats.total_likes || 0} likes · ${stats.total_rejects || 0} rejects · ` +
-      `${antiCount} anti-patterns · ${approvedCount} gold anchors`;
+    el.evoStatsText.textContent = t(
+      "evoStats",
+      stats.total_likes || 0,
+      stats.total_rejects || 0,
+      antiCount,
+      approvedCount
+    );
   }
   if (el.styleGuidePath && evo.living_style_guide_path) {
     el.styleGuidePath.textContent = evo.living_style_guide_path;
@@ -191,25 +452,44 @@ async function refreshEvolution(bump = false) {
   return payload;
 }
 
-async function loadSession(sessionPath) {
-  state.session = await api(`/api/session?session=${encodeURIComponent(sessionPath)}`);
-  el.sessionSelect.value = state.session.session_json;
+function updateSessionHeader() {
+  if (!state.session) return;
   const resolved = state.session.resolved || {};
   const globalCounts = state.session.global_status_counts || {};
   el.sessionTitle.textContent = `${state.session.session_id || "Reference session"}`;
-  el.sessionMeta.textContent = `${resolved.plot_type || "unknown"} | ${state.session.candidates.length} candidates | global liked ${globalCounts.global_liked || 0}, global rejected ${globalCounts.global_rejected || 0}`;
-  if (state.session.evolution) updateEvolutionBar(state.session.evolution);
+  el.sessionMeta.textContent = t(
+    "sessionMeta",
+    resolved.plot_type || "unknown",
+    state.session.candidates.length,
+    globalCounts.global_liked || 0,
+    globalCounts.global_rejected || 0
+  );
+}
+
+async function loadSession(sessionPath) {
+  state.session = await api(`/api/session?session=${encodeURIComponent(sessionPath)}`);
+  if (state.session.remote_media_base !== undefined) {
+    state.remoteMediaBase = state.session.remote_media_base || "";
+    updateRootLabel();
+  }
+  el.sessionSelect.value = state.session.session_json;
+  updateSessionHeader();
+  if (state.session.evolution) {
+    state.evolution = state.session.evolution;
+    updateEvolutionBar(state.session.evolution);
+  }
   populateSourceFilter();
   render();
 }
 
 function populateSourceFilter() {
+  if (!state.session) return;
   const current = el.sourceFilter.value || "all";
   const sources = new Set();
   for (const candidate of state.session.candidates || []) {
     if (candidate.source_repo) sources.add(candidate.source_repo);
   }
-  el.sourceFilter.innerHTML = '<option value="all">All sources</option>';
+  el.sourceFilter.innerHTML = `<option value="all">${t("allSources")}</option>`;
   for (const source of Array.from(sources).sort()) {
     const option = document.createElement("option");
     option.value = source;
@@ -294,7 +574,7 @@ function render() {
   if (!candidates.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "No candidates match the current filters.";
+    empty.textContent = t("emptyGallery");
     el.gallery.appendChild(empty);
     return;
   }
@@ -305,14 +585,31 @@ function render() {
   el.gallery.appendChild(fragment);
 }
 
+function formatStatus(candidate) {
+  const map = dict().statusMap || {};
+  const localLabel = map[candidate.status] || candidate.status;
+  if (candidate.global_status && candidate.global_status !== "none") {
+    const globalLabel = map[candidate.global_status] || candidate.global_status.replace("global_", "global ");
+    return `${localLabel} · ${globalLabel}`;
+  }
+  return localLabel;
+}
+
 function candidateCard(candidate) {
   const card = document.createElement("article");
   card.className = `candidate-card ${candidate.status} ${candidate.global_status || ""}`;
+
   const image = document.createElement("img");
   image.className = "candidate-image";
   image.loading = "lazy";
   image.alt = candidate.display_id || candidate.stable_candidate_id || candidate.candidate_id;
-  image.src = candidate.preview_url || `/media?path=${encodeURIComponent(candidate.preview_path)}`;
+  image.src = candidate.preview_url || `/media?path=${encodeURIComponent(candidate.preview_path || "")}`;
+  image.addEventListener("error", () => {
+    const fallback = document.createElement("div");
+    fallback.className = "candidate-image-fallback";
+    fallback.textContent = t("imageLoadFailed");
+    image.replaceWith(fallback);
+  });
 
   const body = document.createElement("div");
   body.className = "candidate-body";
@@ -330,15 +627,13 @@ function candidateCard(candidate) {
   }
   const status = document.createElement("span");
   status.className = `status ${candidate.status}`;
-  status.textContent = candidate.global_status && candidate.global_status !== "none"
-    ? `${candidate.status} · ${candidate.global_status.replace("global_", "global ")}`
-    : candidate.status;
+  status.textContent = formatStatus(candidate);
   head.append(id, status);
 
   const repo = document.createElement("div");
   repo.className = "repo";
   const refId = candidate.reference_candidate_id ? ` | ref ${candidate.reference_candidate_id}` : "";
-  repo.textContent = `${candidate.source_repo || "unknown"}${candidate.quality_score ? ` | score ${candidate.quality_score}` : ""}${refId}`;
+  repo.textContent = `${candidate.source_repo || "unknown"}${candidate.quality_score ? ` | ${t("qualityLabel", candidate.quality_score)}` : ""}${refId}`;
 
   const summary = document.createElement("div");
   summary.className = "summary";
@@ -352,13 +647,15 @@ function candidateCard(candidate) {
     .slice(0, 3)
     .join(" | ");
   const quality = candidate.quality_assessment || {};
-  const qualityText = quality.flags && quality.flags.length ? `quality: ${quality.flags.join(", ")}` : `quality: ${quality.score || candidate.quality_score || "n/a"}`;
+  const qualityText = quality.flags && quality.flags.length
+    ? t("qualityLabel", quality.flags.join(", "))
+    : t("qualityLabel", quality.score || candidate.quality_score || "n/a");
   const visual = candidate.visual_assessment || {};
-  const visualText = visual.checked && visual.metrics
-    ? `visual: color ${visual.metrics.colored_density}, rows ${visual.metrics.row_occupancy}, cols ${visual.metrics.col_occupancy}`
+  const visualText = visual.checked && visual.metrics && visual.metrics.colored_density !== undefined
+    ? t("visualLabel", visual.metrics.colored_density, visual.metrics.row_occupancy, visual.metrics.col_occupancy)
     : "";
   const relevanceText = candidate.relevance_reasons && candidate.relevance_reasons.length
-    ? `match: ${candidate.relevance_reasons.slice(0, 3).join(" | ")}`
+    ? t("matchLabel", candidate.relevance_reasons.slice(0, 3).join(" | "))
     : "";
   meta.textContent = [facetText, qualityText, visualText, relevanceText].filter(Boolean).join(" | ");
 
@@ -366,7 +663,7 @@ function candidateCard(candidate) {
   if (typeof candidate.taste_score === "number" && Math.abs(candidate.taste_score) >= 0.5) {
     const pill = document.createElement("span");
     pill.className = `taste-pill${candidate.taste_score < 0 ? " negative" : ""}`;
-    pill.textContent = `Taste ${candidate.taste_score > 0 ? "+" : ""}${candidate.taste_score.toFixed(1)}`;
+    pill.textContent = t("tasteScore", candidate.taste_score);
     tasteRow.appendChild(pill);
     if (candidate.taste_reasons && candidate.taste_reasons.length) {
       const reasonSpan = document.createElement("span");
@@ -379,13 +676,13 @@ function candidateCard(candidate) {
   const actions = document.createElement("div");
   actions.className = "actions";
   actions.append(
-    actionButton("Like", "like", candidate),
-    actionButton("Reject", "reject", candidate),
-    actionButton("Select", "select", candidate),
-    actionButton("Clear", "clear", candidate),
-    actionButton("G Like", "global_like", candidate),
-    actionButton("G Reject", "global_reject", candidate),
-    actionButton("G Clear", "global_clear", candidate)
+    actionButton(t("btnLike"), "like", candidate),
+    actionButton(t("btnReject"), "reject", candidate),
+    actionButton(t("btnSelect"), "select", candidate),
+    actionButton(t("btnClear"), "clear", candidate),
+    actionButton(t("btnGLike"), "global_like", candidate),
+    actionButton(t("btnGReject"), "global_reject", candidate),
+    actionButton(t("btnGClear"), "global_clear", candidate)
   );
 
   body.append(head, repo, summary, meta);
@@ -430,7 +727,11 @@ function actionButton(label, action, candidate) {
         renderReasonTagTray();
         if (el.quickNoteInput) el.quickNoteInput.value = "";
       }
-      if (state.session.evolution) updateEvolutionBar(state.session.evolution);
+      if (state.session.evolution) {
+        state.evolution = state.session.evolution;
+        updateEvolutionBar(state.session.evolution);
+      }
+      updateSessionHeader();
       populateSourceFilter();
       render();
     } catch (error) {
@@ -442,10 +743,18 @@ function actionButton(label, action, candidate) {
   return button;
 }
 
+if (el.langToggle) {
+  el.langToggle.addEventListener("click", () => {
+    state.lang = state.lang === "zh" ? "en" : "zh";
+    localStorage.setItem("afg_lang", state.lang);
+    applyI18nStatic();
+  });
+}
+
 el.reloadSessions.addEventListener("click", async () => {
   try {
     await loadSessions(activeSessionValue());
-    setMessage("Sessions refreshed.");
+    setMessage(t("msgSessionsRefreshed"));
   } catch (error) {
     setMessage(error.message);
   }
@@ -460,12 +769,11 @@ el.sessionSelect.addEventListener("change", async () => {
 });
 
 el.generateSession.addEventListener("click", async () => {
-  const originalLabel = el.generateSession.textContent;
   try {
-    setMessage("Generating session...");
-    setGenerateStatus("Generating session. Visual filtering may take a few seconds.");
+    setMessage(t("msgGenerating"));
+    setGenerateStatus(t("msgGeneratingDetail"));
     el.generateSession.disabled = true;
-    el.generateSession.textContent = "Generating...";
+    el.generateSession.textContent = t("generatingBtn");
     const plotType = el.plotType.value;
     const limit = Number(el.candidateLimit.value || 100);
     const minQuality = Number(el.minQuality.value || 40);
@@ -488,20 +796,20 @@ el.generateSession.addEventListener("click", async () => {
     });
     const generatedSession = payload.paths && payload.paths.session_json ? payload.paths.session_json : payload.session_id;
     await loadSessions(generatedSession);
-    setMessage(`Generated ${payload.session_id}.`);
-    setGenerateStatus(`Generated ${payload.session_id} (${(payload.candidates || []).length} candidates).`);
+    setMessage(t("msgGenerated", payload.session_id));
+    setGenerateStatus(t("msgGeneratedDetail", payload.session_id, (payload.candidates || []).length));
   } catch (error) {
     setMessage(error.message);
     setGenerateStatus(error.message);
   } finally {
     el.generateSession.disabled = false;
-    el.generateSession.textContent = originalLabel;
+    el.generateSession.textContent = t("generateBtn");
   }
 });
 
 el.exportBundle.addEventListener("click", async () => {
   try {
-    setMessage("Exporting bundle...");
+    setMessage(t("msgExporting"));
     const payload = await api("/api/export", {
       method: "POST",
       body: JSON.stringify({
@@ -509,7 +817,7 @@ el.exportBundle.addEventListener("click", async () => {
         copy_scripts: true,
       }),
     });
-    setMessage(`Bundle exported: ${payload.paths.bundle_json}`);
+    setMessage(t("msgExported", payload.paths.bundle_json));
   } catch (error) {
     setMessage(error.message);
   }
@@ -525,6 +833,7 @@ el.clearRejected.addEventListener("click", async () => {
         updated_at: new Date().toISOString(),
       }),
     });
+    updateSessionHeader();
     render();
   } catch (error) {
     setMessage(error.message);
@@ -570,13 +879,13 @@ if (el.triggerEvolve) {
     try {
       const evo = await refreshEvolution(true);
       el.styleGuideDrawer.classList.remove("hidden");
-      setMessage(`Evolved to Iteration ${evo.generation}: ${evo.living_style_guide_path}`);
+      setMessage(t("msgEvolved", evo.generation, evo.living_style_guide_path));
     } catch (error) {
       setMessage(error.message);
     }
   });
 }
 
-renderReasonTagTray();
+applyI18nStatic();
 refreshEvolution(false).catch(() => {});
 loadSessions().catch((error) => setMessage(error.message));

@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AgentFigureGallery — Self-Evolving Reference Gallery</title>
-    <link rel="stylesheet" href="/static/styles.css?v=evolution-0.2" />
+    <title>AgentFigureGallery — 自进化科研绘图参考库</title>
+    <link rel="stylesheet" href="/static/styles.css?v=zh-remote-0.3" />
   </head>
   <body>
     <main class="app-shell">
@@ -13,60 +13,60 @@
           <div class="brand-mark">AFG</div>
           <div>
             <h1>AgentFigureGallery</h1>
-            <p id="rootLabel">Self-evolving taste memory</p>
+            <p id="rootLabel">自进化科研绘图审美记忆</p>
           </div>
         </div>
 
         <section class="control-block">
-          <label for="sessionSelect">Session</label>
+          <label for="sessionSelect" data-i18n="sessionLabel">筛查会话</label>
           <select id="sessionSelect"></select>
-          <button id="reloadSessions" class="secondary">Refresh</button>
+          <button id="reloadSessions" class="secondary" data-i18n="refreshBtn">刷新列表</button>
         </section>
 
         <section class="control-block">
-          <label for="plotType">Plot Type</label>
+          <label for="plotType" data-i18n="plotTypeLabel">图表类型</label>
           <select id="plotType">
-            <option value="bar_chart">bar_chart</option>
-            <option value="box_violin_distribution">box_violin_distribution</option>
-            <option value="heatmap_matrix">heatmap_matrix</option>
-            <option value="embedding_plot">embedding_plot</option>
-            <option value="scatter_plot">scatter_plot</option>
-            <option value="line_chart">line_chart</option>
-            <option value="benchmark_performance">benchmark_performance</option>
-            <option value="multi_panel_figure">multi_panel_figure</option>
-            <option value="spatial_map">spatial_map</option>
-            <option value="microscopy_panel">microscopy_panel</option>
+            <option value="bar_chart" data-i18n-option="plot_bar_chart">柱状图 (bar_chart)</option>
+            <option value="box_violin_distribution" data-i18n-option="plot_box_violin_distribution">箱线/小提琴分布图 (box_violin_distribution)</option>
+            <option value="heatmap_matrix" data-i18n-option="plot_heatmap_matrix">热图矩阵 (heatmap_matrix)</option>
+            <option value="embedding_plot" data-i18n-option="plot_embedding_plot">嵌入图 / UMAP (embedding_plot)</option>
+            <option value="scatter_plot" data-i18n-option="plot_scatter_plot">散点图 (scatter_plot)</option>
+            <option value="line_chart" data-i18n-option="plot_line_chart">折线图 (line_chart)</option>
+            <option value="benchmark_performance" data-i18n-option="plot_benchmark_performance">基准性能对比 (benchmark_performance)</option>
+            <option value="multi_panel_figure" data-i18n-option="plot_multi_panel_figure">多面板组合图 (multi_panel_figure)</option>
+            <option value="spatial_map" data-i18n-option="plot_spatial_map">空间图谱 (spatial_map)</option>
+            <option value="microscopy_panel" data-i18n-option="plot_microscopy_panel">显微图像面板 (microscopy_panel)</option>
           </select>
-          <label for="candidateLimit">Count</label>
+          <label for="candidateLimit" data-i18n="countLabel">候选数量</label>
           <input id="candidateLimit" type="number" min="12" max="200" step="4" value="100" />
-          <label for="minQuality">Min Quality</label>
+          <label for="minQuality" data-i18n="minQualityLabel">最低质量分</label>
           <input id="minQuality" type="number" min="0" max="100" step="5" value="40" />
-          <label for="visualFilter">Visual Filter</label>
+          <label for="visualFilter" data-i18n="visualFilterLabel">视觉质检过滤</label>
           <select id="visualFilter">
-            <option value="balanced">Balanced</option>
-            <option value="off">Off</option>
+            <option value="balanced" data-i18n-option="filter_balanced">均衡过滤 (Balanced)</option>
+            <option value="off" data-i18n-option="filter_off">关闭 (Off)</option>
           </select>
-          <label for="strategySelect">Strategy</label>
+          <label for="strategySelect" data-i18n="strategyLabel">采样策略</label>
           <select id="strategySelect">
-            <option value="explore">Explore</option>
-            <option value="top">Top</option>
-            <option value="random">Random</option>
+            <option value="explore" data-i18n-option="strategy_explore">探索推荐 (Explore)</option>
+            <option value="top" data-i18n-option="strategy_top">高分优先 (Top)</option>
+            <option value="random" data-i18n-option="strategy_random">随机抽样 (Random)</option>
           </select>
-          <label for="taskInput">Task</label>
-          <textarea id="taskInput" rows="3">Choose Nature-style references.</textarea>
-          <button id="generateSession">Generate</button>
+          <label for="taskInput" data-i18n="taskLabel">绘图任务描述</label>
+          <textarea id="taskInput" rows="3" data-i18n-value="defaultTask">选择 Nature 风格的科研参考图。</textarea>
+          <button id="generateSession" data-i18n="generateBtn">生成候选画廊</button>
           <p id="generateStatus" class="message"></p>
         </section>
 
         <section class="control-block">
-          <label>Quick Reason Tags (optional, applied on next click)</label>
+          <label data-i18n="reasonTagLabel">快捷原因标签（可选，点击喜欢/拒绝时自动附带）</label>
           <div id="reasonTagTray" class="tag-tray"></div>
-          <input id="quickNoteInput" type="text" placeholder="Optional short rule note (e.g. avoid heavy grid)" />
+          <input id="quickNoteInput" type="text" data-i18n-placeholder="quickNotePlaceholder" placeholder="可选简短偏好备注（如：避免密集网格线）" />
         </section>
 
         <section class="control-block">
-          <button id="exportBundle">Export Bundle</button>
-          <button id="clearRejected" class="secondary">Clear Rejected</button>
+          <button id="exportBundle" data-i18n="exportBundleBtn">导出参考上下文包</button>
+          <button id="clearRejected" class="secondary" data-i18n="clearRejectedBtn">清空本页已拒绝</button>
           <p id="message" class="message"></p>
         </section>
       </aside>
@@ -74,42 +74,43 @@
       <section class="workspace">
         <section id="evolutionBar" class="evolution-bar">
           <div class="evolution-summary">
-            <span id="evoGenBadge" class="evo-badge">Iteration 1</span>
-            <span id="evoStatsText" class="evo-stats">Loading taste memory...</span>
+            <span id="evoGenBadge" class="evo-badge">第 1 代</span>
+            <span id="evoStatsText" class="evo-stats">正在加载审美记忆...</span>
           </div>
           <div class="evolution-actions">
-            <button id="toggleStyleGuide" class="secondary small">Living Style Guide</button>
-            <button id="triggerEvolve" class="small">Evolve +1</button>
+            <button id="langToggle" class="secondary small" type="button">EN</button>
+            <button id="toggleStyleGuide" class="secondary small" data-i18n="livingStyleGuideBtn">实时风格指南</button>
+            <button id="triggerEvolve" class="small" data-i18n="evolveBtn">进化 +1</button>
           </div>
         </section>
 
         <section id="styleGuideDrawer" class="style-guide-drawer hidden">
           <div class="drawer-head">
             <strong id="styleGuidePath">~/.agentfiguregallery/LIVING_STYLE_GUIDE.md</strong>
-            <button id="closeStyleGuide" class="secondary small">Close</button>
+            <button id="closeStyleGuide" class="secondary small" data-i18n="closeBtn">关闭</button>
           </div>
           <pre id="styleGuideContent" class="style-guide-pre"></pre>
         </section>
 
         <header class="toolbar">
           <div>
-            <h2 id="sessionTitle">No session loaded</h2>
+            <h2 id="sessionTitle">尚未加载会话</h2>
             <p id="sessionMeta"></p>
           </div>
           <div class="filters">
-            <button class="filter active" data-filter="all">All <span id="countAll">0</span></button>
-            <button class="filter" data-filter="candidate">Open <span id="countCandidate">0</span></button>
-            <button class="filter" data-filter="liked">Type Liked <span id="countLiked">0</span></button>
-            <button class="filter" data-filter="global_liked">G Liked <span id="countGlobalLiked">0</span></button>
-            <button class="filter" data-filter="selected">Selected <span id="countSelected">0</span></button>
-            <button class="filter" data-filter="rejected">Rejected <span id="countRejected">0</span></button>
+            <button class="filter active" data-filter="all"><span data-i18n="tabAll">全部</span> <span id="countAll">0</span></button>
+            <button class="filter" data-filter="candidate"><span data-i18n="tabOpen">待筛查</span> <span id="countCandidate">0</span></button>
+            <button class="filter" data-filter="liked"><span data-i18n="tabTypeLiked">本类喜欢</span> <span id="countLiked">0</span></button>
+            <button class="filter" data-filter="global_liked"><span data-i18n="tabGlobalLiked">全局喜欢</span> <span id="countGlobalLiked">0</span></button>
+            <button class="filter" data-filter="selected"><span data-i18n="tabSelected">已选中</span> <span id="countSelected">0</span></button>
+            <button class="filter" data-filter="rejected"><span data-i18n="tabRejected">已拒绝</span> <span id="countRejected">0</span></button>
           </div>
         </header>
 
         <div class="search-row">
-          <input id="searchInput" type="search" placeholder="Filter by id, repo, subtype, taste match, summary" />
+          <input id="searchInput" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="按编号、仓库、子类型、审美匹配或摘要筛选" />
           <select id="sourceFilter">
-            <option value="all">All sources</option>
+            <option value="all" data-i18n="allSources">全部来源</option>
           </select>
         </div>
 
@@ -117,6 +118,6 @@
       </section>
     </main>
 
-    <script src="/static/app.js?v=evolution-0.2"></script>
+    <script src="/static/app.js?v=zh-remote-0.3"></script>
   </body>
 </html>

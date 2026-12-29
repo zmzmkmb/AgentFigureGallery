@@ -189,6 +189,75 @@ def minimal_index_path(root: Path) -> Path:
     return root / "assets" / "packs" / "minimal" / "reference_candidate_index.json"
 
 
+def _normalize_remote_base(raw: object) -> str:
+    value = str(raw or "").strip().rstrip("/")
+    if not value:
+        return ""
+    parsed = urlparse(value)
+    if parsed.scheme.lower() in {"http", "https"} and parsed.netloc:
+        return value
+    return ""
+
+
+def get_remote_media_base(root: Path) -> str:
+    env_base = _normalize_remote_base(os.environ.get("AFG_REMOTE_MEDIA_BASE", ""))
+    if env_base:
+        return env_base
+    for cfg_path in (root / ".agentfiguregallery" / "config.json", profile_dir(root) / "config.json"):
+        if cfg_path.exists():
+            cfg = read_json(cfg_path, {})
+            cfg_base = _normalize_remote_base(cfg.get("remote_media_base"))
+            if cfg_base:
+                return cfg_base
+    return ""
+
+
+def _normalize_preview_rel(root: Path, raw_preview: str, preview_path_rel: str = "") -> str:
+    raw = str(raw_preview or "").strip()
+    if raw.startswith(("http://", "https://")):
+        return raw
+    if raw:
+        p = Path(raw)
+        if p.is_absolute():
+            try:
+                return p.resolve().relative_to(root.resolve()).as_posix()
+            except ValueError:
+                return str(preview_path_rel or p.name).lstrip("/")
+        return raw.replace("\\", "/").lstrip("/")
+    return str(preview_path_rel or "").replace("\\", "/").lstrip("/")
+
+
+def prefer_remote_media(root: Path) -> bool:
+    env_flag = os.environ.get("AFG_PREFER_REMOTE_MEDIA", "").strip().lower()
+    if env_flag in {"1", "true", "yes", "on"}:
+        return True
+    if env_flag in {"0", "false", "no", "off"}:
+        return False
+    for cfg_path in (root / ".agentfiguregallery" / "config.json", profile_dir(root) / "config.json"):
+        if cfg_path.exists():
+            cfg = read_json(cfg_path, {})
+            if "prefer_remote_media" in cfg:
+                return bool(cfg.get("prefer_remote_media"))
+    return False
+
+
+def resolve_preview_url(root: Path, raw_preview: str, preview_path_rel: str = "") -> str:
+    rel_or_url = _normalize_preview_rel(root, raw_preview, preview_path_rel)
+    if not rel_or_url:
+        return ""
+    if rel_or_url.startswith(("http://", "https://")):
+        return rel_or_url
+    remote_base = get_remote_media_base(root)
+    if remote_base and prefer_remote_media(root):
+        return f"{remote_base}/{quote(rel_or_url.lstrip('/'), safe='/')}"
+    local_file = (root / rel_or_url).resolve()
+    if local_file.exists() and local_file.is_file():
+        return f"/media?path={quote(rel_or_url, safe='')}"
+    if remote_base:
+        return f"{remote_base}/{quote(rel_or_url.lstrip('/'), safe='/')}"
+    return f"/media?path={quote(rel_or_url, safe='')}"
+
+
 def _has_existing_preview(root: Path, candidates: list[dict], sample_size: int = 200) -> bool:
     checked = 0
     seen_types: set[str] = set()
@@ -196,10 +265,13 @@ def _has_existing_preview(root: Path, candidates: list[dict], sample_size: int =
         raw = item.get("preview_path") or item.get("preview_path_rel")
         if not raw:
             continue
+        raw_str = str(raw)
+        if raw_str.startswith(("http://", "https://")):
+            return True
         pt = str(item.get("plot_type") or item.get("primary_plot_type") or "")
         if checked >= sample_size and pt in seen_types:
             continue
-        p = Path(str(raw))
+        p = Path(raw_str)
         if not p.is_absolute():
             p = root / p
         if p.exists():
@@ -212,8 +284,11 @@ def _has_existing_preview(root: Path, candidates: list[dict], sample_size: int =
 def load_index(root: Path) -> dict:
     primary = read_json(index_path(root), {"candidates": [], "summary": {}})
     candidates = primary.get("candidates", [])
-    if candidates and _has_existing_preview(root, candidates):
-        primary.setdefault("_active_pack", primary.get("source", {}).get("type", "full-public"))
+    remote_base = get_remote_media_base(root)
+    has_local = bool(candidates and _has_existing_preview(root, candidates))
+    if candidates and (has_local or remote_base):
+        base_pack = primary.get("source", {}).get("type", "full-public")
+        primary.setdefault("_active_pack", base_pack if has_local else f"{base_pack} (remote media)")
         return primary
     # Fresh-clone fallback: use bundled minimal pack when full-public previews are not downloaded yet
     minimal_path = minimal_index_path(root)
@@ -333,15 +408,9 @@ def apply_status(root: Path, candidate: dict, prefs: dict) -> dict:
         item["status"] = "liked"
     else:
         item["status"] = "candidate"
-    if item.get("preview_path"):
-        raw_preview = str(item["preview_path"])
-        p = Path(raw_preview)
-        if p.is_absolute():
-            try:
-                raw_preview = p.resolve().relative_to(root.resolve()).as_posix()
-            except ValueError:
-                raw_preview = item.get("preview_path_rel") or p.name
-        item["preview_url"] = f"/media?path={quote(raw_preview, safe='')}"
+    raw_preview = item.get("preview_path") or item.get("preview_path_rel")
+    if raw_preview:
+        item["preview_url"] = resolve_preview_url(root, str(raw_preview), str(item.get("preview_path_rel") or ""))
     return item
 
 
@@ -353,6 +422,7 @@ def session_payload(root: Path, session_json: Path) -> dict:
     result["session_json"] = str(session_json)
     result["preferences"] = prefs
     result["candidates"] = candidates
+    result["remote_media_base"] = get_remote_media_base(root)
     result["status_counts"] = {
         "candidate": sum(1 for item in candidates if item["status"] == "candidate"),
         "liked": sum(1 for item in candidates if item["status"] == "liked"),
@@ -808,6 +878,9 @@ def _redact_string(root: Path, value: str) -> str:
         )
         return out
 
+    if value.startswith(("http://", "https://")):
+        return value
+
     if value.startswith("/media?path="):
         decoded, stable = _fully_unquote(value.removeprefix("/media?path="))
         if not stable:
@@ -931,7 +1004,14 @@ def make_handler(root: Path, *, allowed_hosts: set[str] | None = None, csrf_toke
                 elif parsed.path.startswith("/static/"):
                     self.serve_static(safe_static_path(static_root, parsed.path.removeprefix("/static/")))
                 elif parsed.path == "/api/sessions":
-                    self.send_json({"sessions": discover_sessions(root)})
+                    idx = load_index(root)
+                    self.send_json(
+                        {
+                            "sessions": discover_sessions(root),
+                            "remote_media_base": get_remote_media_base(root),
+                            "active_pack": idx.get("_active_pack", ""),
+                        }
+                    )
                 elif parsed.path == "/api/session":
                     query = parse_qs(parsed.query)
                     self.send_json(session_payload(root, resolve_session(root, (query.get("session") or [None])[0])))

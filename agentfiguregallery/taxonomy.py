@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -327,7 +329,28 @@ def visual_matrix_assessment(root: Path, candidate: dict[str, Any], plot_type: s
     raw_path = candidate.get("preview_path") or candidate.get("preview_path_rel")
     if not raw_path:
         return {"checked": True, "passes": False, "flags": ["missing_preview"], "reason": "missing_preview"}
-    path = Path(str(raw_path))
+
+    raw_str = str(raw_path).strip()
+    remote_base = os.environ.get("AFG_REMOTE_MEDIA_BASE", "").strip()
+    if not remote_base:
+        cfg_path = root / ".agentfiguregallery" / "config.json"
+        if cfg_path.exists():
+            try:
+                remote_base = str(json.loads(cfg_path.read_text(encoding="utf-8")).get("remote_media_base") or "").strip()
+            except Exception:
+                remote_base = ""
+
+    if raw_str.startswith(("http://", "https://")):
+        generic_negative = obvious_negative_text_evidence(candidate, plot_type)
+        return {
+            "checked": True,
+            "passes": not generic_negative,
+            "flags": [] if not generic_negative else ["obvious_cross_type_text"],
+            "reason": "remote_preview_text_sanity_check",
+            "metrics": {"negative_text_evidence": generic_negative},
+        }
+
+    path = Path(raw_str)
     if not path.is_absolute():
         path = root / path
     path = path.resolve()
@@ -336,6 +359,15 @@ def visual_matrix_assessment(root: Path, candidate: dict[str, Any], plot_type: s
     except ValueError:
         return {"checked": True, "passes": False, "flags": ["preview_outside_root"], "reason": "preview_outside_root"}
     if not path.exists():
+        if remote_base.startswith(("http://", "https://")):
+            generic_negative = obvious_negative_text_evidence(candidate, plot_type)
+            return {
+                "checked": True,
+                "passes": not generic_negative,
+                "flags": [] if not generic_negative else ["obvious_cross_type_text"],
+                "reason": "remote_preview_text_sanity_check",
+                "metrics": {"negative_text_evidence": generic_negative},
+            }
         return {"checked": True, "passes": False, "flags": ["missing_preview"], "reason": "preview_not_found"}
 
     try:

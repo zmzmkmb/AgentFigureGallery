@@ -274,7 +274,29 @@ def extract_visual_signature(root: Path, candidate: dict[str, Any], cache: dict[
     raw_path = candidate.get("preview_path") or candidate.get("preview_path_rel")
     if not raw_path:
         return None
-    path = Path(str(raw_path))
+    raw_str = str(raw_path).strip()
+
+    # Check precomputed relative-path cache first (enables remote-media scoring without local files)
+    rel_candidates = []
+    if candidate.get("preview_path_rel"):
+        rel_candidates.append(str(candidate["preview_path_rel"]).replace("\\", "/").lstrip("/"))
+    if not raw_str.startswith(("http://", "https://")):
+        p_raw = Path(raw_str)
+        if p_raw.is_absolute():
+            try:
+                rel_candidates.append(p_raw.resolve().relative_to(root.resolve()).as_posix())
+            except ValueError:
+                pass
+        else:
+            rel_candidates.append(raw_str.replace("\\", "/").lstrip("/"))
+    if cache is not None:
+        for rel_key in rel_candidates:
+            if rel_key in cache and isinstance(cache[rel_key], dict):
+                return cache[rel_key]
+    if raw_str.startswith(("http://", "https://")):
+        return None
+
+    path = Path(raw_str)
     if not path.is_absolute():
         path = root / path
     path = path.resolve()
@@ -328,7 +350,16 @@ def extract_visual_signature(root: Path, candidate: dict[str, Any], cache: dict[
 
 
 def _load_visual_cache(root: Path) -> dict[str, Any]:
-    return _read_json(visual_cache_file(root), {})
+    merged: dict[str, Any] = {}
+    repo_cache = root / "data" / "visual_features_cache.json"
+    if repo_cache.exists():
+        data = _read_json(repo_cache, {})
+        if isinstance(data, dict):
+            merged.update(data)
+    user_cache = _read_json(visual_cache_file(root), {})
+    if isinstance(user_cache, dict):
+        merged.update(user_cache)
+    return merged
 
 
 def _save_visual_cache(root: Path, cache: dict[str, Any]) -> None:
