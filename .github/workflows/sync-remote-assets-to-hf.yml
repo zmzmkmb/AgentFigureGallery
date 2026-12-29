@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       hf_repo_id:
-        description: "目标 Hugging Face Dataset 仓库 ID，例如 yourname/AgentFigureGallery-assets"
+        description: "目标 Hugging Face Dataset 仓库 ID，例如 swufer1234/figure"
         required: true
+        default: "swufer1234/figure"
         type: string
       hf_private:
         description: "新建 Dataset 时是否设为私有"
@@ -52,13 +53,14 @@ jobs:
           python scripts/setup_full_kb.py \
             --pack full-public \
             --manifest-url https://huggingface.co/datasets/dsadd4/AgentFigureGallery/resolve/main/resource_manifest.json
+          find assets/packs/full-public -type f \( -name "*.tar.gz" -o -name "*.part" \) -delete
 
       - name: Precompute visual features cache
         if: ${{ inputs.precompute_cache }}
         run: |
           python scripts/precompute_visual_cache.py --root . --out data/visual_features_cache.json
 
-      - name: Upload assets and metadata to Hugging Face Dataset
+      - name: Upload unpacked previews (per plot_type) and metadata to Hugging Face Dataset
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_REPO_ID: ${{ inputs.hf_repo_id }}
@@ -66,6 +68,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
+          import time
           from pathlib import Path
           from huggingface_hub import HfApi
 
@@ -76,26 +79,45 @@ jobs:
           api = HfApi(token=token)
           api.create_repo(repo_id=repo_id, repo_type="dataset", private=private, exist_ok=True)
 
-          # Upload unpacked full-public assets preserving assets/packs/full-public/... path
-          packs_dir = Path("assets/packs/full-public")
-          if packs_dir.exists():
-              api.upload_folder(
-                  repo_id=repo_id,
-                  repo_type="dataset",
-                  folder_path=str(packs_dir),
-                  path_in_repo="assets/packs/full-public",
-                  commit_message="Sync full-public assets",
-              )
+          def upload_with_retry(fn, label: str) -> None:
+              for attempt in range(1, 4):
+                  try:
+                      fn()
+                      print(f"[OK] {label}")
+                      return
+                  except Exception as exc:
+                      if attempt == 3:
+                          raise
+                      wait = attempt * 8
+                      print(f"[RETRY {attempt}/3] {label}: {exc} (sleep {wait}s)")
+                      time.sleep(wait)
+
+          previews_root = Path("assets/packs/full-public/previews")
+          if previews_root.exists():
+              for sub in sorted(p for p in previews_root.iterdir() if p.is_dir()):
+                  upload_with_retry(
+                      lambda s=sub: api.upload_folder(
+                          repo_id=repo_id,
+                          repo_type="dataset",
+                          folder_path=str(s),
+                          path_in_repo=f"assets/packs/full-public/previews/{s.name}",
+                          commit_message=f"Sync {s.name} previews",
+                      ),
+                      f"previews/{sub.name}",
+                  )
 
           for rel in ("data/reference_candidate_index.json", "data/visual_features_cache.json"):
               p = Path(rel)
               if p.exists():
-                  api.upload_file(
-                      path_or_fileobj=str(p),
-                      path_in_repo=rel,
-                      repo_id=repo_id,
-                      repo_type="dataset",
-                      commit_message=f"Sync {rel}",
+                  upload_with_retry(
+                      lambda path_obj=p, r=rel: api.upload_file(
+                          path_or_fileobj=str(path_obj),
+                          path_in_repo=r,
+                          repo_id=repo_id,
+                          repo_type="dataset",
+                          commit_message=f"Sync {r}",
+                      ),
+                      rel,
                   )
           print(f"Synced successfully to https://huggingface.co/datasets/{repo_id}")
           PY
@@ -104,10 +126,15 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Hugging Face 云端同步结果"
+            echo "## Hugging Face 云端同步完成"
             echo ""
             echo "- 目标 Dataset: \`${{ inputs.hf_repo_id }}\`"
-            echo "- 国内免本地下载配置（写入 \`.agentfiguregallery/config.json\`）："
+            echo "- 本地拉取轻量化索引与特征缓存（无需下载 1.87 GB 图片）："
+            echo '```bash'
+            echo "curl -fsSL \"https://hf-mirror.com/datasets/${{ inputs.hf_repo_id }}/resolve/main/data/reference_candidate_index.json\" -o ~/AgentFigureGallery/data/reference_candidate_index.json"
+            echo "curl -fsSL \"https://hf-mirror.com/datasets/${{ inputs.hf_repo_id }}/resolve/main/data/visual_features_cache.json\" -o ~/AgentFigureGallery/data/visual_features_cache.json"
+            echo '```'
+            echo "- 写入 \`~/AgentFigureGallery/.agentfiguregallery/config.json\`："
             echo '```json'
             echo '{'
             echo "  \"remote_media_base\": \"https://hf-mirror.com/datasets/${{ inputs.hf_repo_id }}/resolve/main\","
